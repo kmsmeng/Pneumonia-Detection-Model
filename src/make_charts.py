@@ -212,8 +212,10 @@ def training_curves() -> None:
     save(fig, "training_curves.png")
 
 
-def examples(test: dict, scores: pd.DataFrame) -> None:
-    """Six test X-rays: two clear successes, a partial hit, a miss, a false alarm, a correct all-clear."""
+def pick_examples(test: dict, scores: pd.DataFrame):
+    """Six test X-rays: two clear successes, a partial hit, a miss, a false alarm, a correct all-clear.
+    Returns [(split row, title)], the model boxes kept at the RSNA cutoff, the ground-truth boxes and the cutoff.
+    Also used by build_web.py, so the website's samples are the same X-rays as examples.png."""
     preds = pd.read_csv(RUNS_DIR / FINAL / "eval_test_boxes.csv")
     gts = load_boxes()
     df = load_split("test")
@@ -235,7 +237,11 @@ def examples(test: dict, scores: pd.DataFrame) -> None:
         (neg[has_pred[neg.index]].sort_values("score", ascending=False).iloc[0], "False alarm"),
         (neg[~has_pred[neg.index]].sort_values("score").iloc[0], "Correctly clear"),
     ]
+    return picks, kept, gts, cut
 
+
+def examples(test: dict, scores: pd.DataFrame) -> None:
+    picks, kept, gts, cut = pick_examples(test, scores)
     fig, axes = plt.subplots(2, 3, figsize=(12, 9.4), gridspec_kw={"hspace": 0.2, "wspace": 0.06})
     for ax, (row, title) in zip(axes.flat, picks):
         img = cv2.imread(str(YOLO_DIR / "images" / "test" / f"{row.patientId}.png"), cv2.IMREAD_GRAYSCALE)

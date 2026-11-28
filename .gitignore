@@ -15,6 +15,8 @@ models/
 runs/
 *.pt
 *.onnx
+# The website's copy of the model (built by src/build_web.py); GitHub Pages serves only committed files.
+!web/model/best.onnx
 *.torchscript
 wandb/
 

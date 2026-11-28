@@ -1,0 +1,96 @@
+[
+  {
+    "file": "sample-1.png",
+    "thumb": "sample-1-thumb.jpg",
+    "title": "Found",
+    "view": "PA",
+    "label": "pneumonia",
+    "radiologist_boxes": [
+      [
+        184.0,
+        231.0,
+        257.0,
+        571.0
+      ]
+    ],
+    "python_score": 0.55942
+  },
+  {
+    "file": "sample-2.png",
+    "thumb": "sample-2-thumb.jpg",
+    "title": "Found (both lungs)",
+    "view": "AP",
+    "label": "pneumonia",
+    "radiologist_boxes": [
+      [
+        214.0,
+        161.0,
+        236.0,
+        657.0
+      ],
+      [
+        551.0,
+        195.0,
+        247.0,
+        603.0
+      ]
+    ],
+    "python_score": 0.6501
+  },
+  {
+    "file": "sample-3.png",
+    "thumb": "sample-3-thumb.jpg",
+    "title": "Partly right",
+    "view": "AP",
+    "label": "pneumonia",
+    "radiologist_boxes": [
+      [
+        229.0,
+        318.0,
+        250.0,
+        301.0
+      ],
+      [
+        604.0,
+        216.0,
+        196.0,
+        328.0
+      ]
+    ],
+    "python_score": 0.36297
+  },
+  {
+    "file": "sample-4.png",
+    "thumb": "sample-4-thumb.jpg",
+    "title": "Missed",
+    "view": "PA",
+    "label": "pneumonia",
+    "radiologist_boxes": [
+      [
+        226.0,
+        504.0,
+        201.0,
+        258.0
+      ]
+    ],
+    "python_score": 0.0
+  },
+  {
+    "file": "sample-5.png",
+    "thumb": "sample-5-thumb.jpg",
+    "title": "False alarm",
+    "view": "AP",
+    "label": "healthy",
+    "radiologist_boxes": [],
+    "python_score": 0.64388
+  },
+  {
+    "file": "sample-6.png",
+    "thumb": "sample-6-thumb.jpg",
+    "title": "Correctly clear",
+    "view": "PA",
+    "label": "healthy",
+    "radiologist_boxes": [],
+    "python_score": 0.0
+  }
+]

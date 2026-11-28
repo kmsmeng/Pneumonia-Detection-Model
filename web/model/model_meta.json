@@ -1,0 +1,58 @@
+{
+  "run": "n640_os2",
+  "model_file": "best.onnx",
+  "class_names": [
+    "pneumonia"
+  ],
+  "input": {
+    "name": "images",
+    "shape": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "dtype": "float32"
+  },
+  "preprocessing": {
+    "color": "RGB (a grayscale X-ray is the same value in all 3 channels)",
+    "letterbox": "keep aspect ratio, resize bilinear so the longer side is 640, pad centred to 640x640 with value 114",
+    "scale": "divide by 255",
+    "layout": "NCHW"
+  },
+  "output": {
+    "name": "output0",
+    "shape": [
+      1,
+      300,
+      6
+    ],
+    "format": "rows of [x1, y1, x2, y2, confidence, class] in letterboxed input pixels; subtract the padding, divide by the scale to get original pixels; no NMS needed (end-to-end model)"
+  },
+  "image_score": "highest box confidence in the image",
+  "thresholds_from_val": {
+    "image_sens90": 0.05421166494488716,
+    "image_sens80": 0.10824214667081833,
+    "image_best_f1": 0.17462316155433655,
+    "box_rsna": 0.17
+  },
+  "test_metrics": {
+    "image_roc_auc": 0.8804364302767651,
+    "sens90_point": {
+      "sensitivity": 0.8835920177383592,
+      "specificity": 0.7149306675266043
+    },
+    "sens80_point": {
+      "sensitivity": 0.7771618625277162,
+      "specificity": 0.8132860367623347
+    },
+    "rsna": 0.1941277472527473,
+    "box_mAP50": 0.350238008377788
+  },
+  "export_check": {
+    "images": 200,
+    "max_score_diff": 0.0009357035160064697,
+    "min_top_box_iou": 0.9999985457770353,
+    "match": true
+  }
+}

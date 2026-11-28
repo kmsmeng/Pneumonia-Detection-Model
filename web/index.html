@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pneumonia Detection · Kiran Malla</title>
+<meta name="description" content="A chest X-ray pneumonia detector that runs entirely in your browser." />
+<link rel="icon" href="favicon.jpeg" type="image/jpeg" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Finding pneumonia on chest X-rays" />
+<meta property="og:description" content="A small YOLO model trained on 18,678 chest X-rays, running in your browser. Test-set ROC-AUC 0.88." />
+<meta property="og:image" content="https://kmsmeng.github.io/Pneumonia-Detection-Model/assets/examples.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="frame">
+
+  <header class="bar">
+    <a class="mark" href="https://kiranmalla.com.np">Kiran Malla</a>
+    <nav class="paths">
+      <a class="path" href="#try">~/try</a>
+      <a class="path" href="#results">~/results</a>
+      <a class="path" href="#method">~/method</a>
+      <a class="path" href="https://github.com/kmsmeng/Pneumonia-Detection-Model">~/code</a>
+    </nav>
+  </header>
+
+  <main>
+    <p class="kicker">project · pneumonia detection</p>
+    <h1>Finding pneumonia on chest X-rays</h1>
+    <p class="lede">
+      A small object-detection model (YOLO26 nano, 2.4M parameters) trained on 18,678 chest X-rays from the
+      RSNA Pneumonia Detection Challenge. It runs on your device: your image is never uploaded.
+    </p>
+
+    <section id="try">
+      <div class="section-head">
+        <h2>Try it</h2>
+        <span class="mono" id="model-status">model: loading</span>
+      </div>
+
+      <div class="workspace">
+        <div class="picker">
+          <p class="note">Samples from the test set</p>
+          <div class="samples" id="samples"></div>
+          <p class="note">
+            <input type="file" id="file" accept="image/png,image/jpeg" hidden />
+            Or <button type="button" class="link" id="choose">use your own X-ray</button> (PNG or JPG),
+            or drop it here. It never leaves your device.
+          </p>
+          <p class="error" id="error" hidden></p>
+
+          <div class="controls">
+            <div class="controls-head">
+              <span class="note-label">threshold</span>
+              <span class="presets" id="presets">
+                <button type="button" data-preset="image_sens90">screening</button>
+                <button type="button" data-preset="image_sens80">balanced</button>
+                <button type="button" data-preset="image_best_f1">strict</button>
+              </span>
+            </div>
+            <input type="range" id="slider" min="0" max="1000" step="1" aria-label="Decision threshold" />
+            <p class="tradeoff" id="tradeoff"></p>
+            <label class="toggle">
+              <input type="checkbox" id="show-truth" disabled />
+              <span class="swatch"></span> radiologist boxes
+            </label>
+          </div>
+        </div>
+
+        <div class="output">
+          <div class="placeholder" id="placeholder"><span class="mono">pick an X-ray to see the result</span></div>
+          <div class="result" id="result" hidden>
+            <div class="verdict-row">
+              <p class="verdict" id="verdict"></p>
+              <span class="mono" id="f-source"></span>
+            </div>
+            <dl class="stats">
+              <div><dt>score</dt><dd id="f-score"></dd></div>
+              <div><dt>regions</dt><dd id="f-regions"></dd></div>
+              <div><dt>threshold</dt><dd id="f-threshold"></dd></div>
+              <div id="f-truth-row"><dt>radiologist</dt><dd id="f-truth"></dd></div>
+              <div><dt>runtime</dt><dd id="f-runtime"></dd></div>
+            </dl>
+            <canvas id="canvas" aria-label="X-ray with the model's pneumonia boxes"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <details class="parity">
+      <summary class="mono">Developer check: browser vs. Python</summary>
+      <p>Runs the six samples and compares each score with the one Python computed during evaluation.
+        They should agree within 0.01.</p>
+      <p style="margin-top: 1rem;"><button class="button" id="run-parity" disabled>Run parity check</button></p>
+      <table>
+        <thead><tr><th>Sample</th><th>Python score</th><th>Browser score</th><th>|diff|</th><th>Time</th><th></th></tr></thead>
+        <tbody id="parity-rows"></tbody>
+      </table>
+      <p id="parity-summary"></p>
+    </details>
+    <!-- Numbers below are the final, one-time test-set results (runs/detect/n640_os2/eval_test.json). -->
+    <section id="results" class="prose">
+      <h2>How well it works</h2>
+      <p>
+        All numbers are from a held-out test set of 4,003 X-rays (902 with pneumonia) that was used exactly
+        once, after every design decision had been made on a separate validation set.
+      </p>
+
+      <dl class="stats stats-lg">
+        <div><dt>image ROC-AUC</dt><dd>0.88</dd></div>
+        <div><dt>screening threshold</dt><dd>88% caught · 72% cleared</dd></div>
+        <div><dt>balanced threshold</dt><dd>78% caught · 81% cleared</dd></div>
+        <div><dt>RSNA metric</dt><dd>0.19</dd></div>
+      </dl>
+
+      <h3>Sick or healthy?</h3>
+      <p>
+        The model draws boxes, but the most useful question is simpler: does this X-ray show pneumonia? Each
+        image gets a score, the confidence of its strongest box. Ranking the test X-rays by that score separates
+        sick from healthy with an area under the ROC curve of 0.88, where 0.5 is a coin flip and 1.0 is perfect.
+      </p>
+      <figure>
+        <img src="assets/roc_pr.png" alt="ROC curve (AUC 0.880) and precision-recall curve on the test set, with the screening and balanced operating points marked" loading="lazy" />
+        <figcaption>Screening and balanced are the presets in the demo.</figcaption>
+      </figure>
+
+      <h3>Choosing a threshold</h3>
+      <p>
+        A score only becomes a yes/no answer once you pick a cut-off, and that choice trades missed cases against
+        false alarms. The detection library's default of 0.25 turned out to be far too strict: with my first model
+        it caught only 37% of pneumonia cases on validation. The thresholds behind the <em>screening</em>,
+        <em>balanced</em> and <em>strict</em> buttons above were chosen on the validation set and then applied
+        unchanged to the test set, where they held up: the screening threshold, picked to catch 90% on
+        validation, caught 88% on test.
+      </p>
+      <figure>
+        <img src="assets/threshold_tradeoff.png" alt="Sensitivity and specificity on the test set as the threshold changes, with the chosen thresholds marked" loading="lazy" />
+        <figcaption>The slider in the demo moves along these two curves.</figcaption>
+      </figure>
+
+      <h3>Where it struggles</h3>
+      <p>
+        The model is noticeably weaker on AP X-rays (taken front-to-back, often at the bedside of very ill patients,
+        with tubes and wires in the picture) than on standard PA X-rays. PA pneumonia is also rare in this data,
+        about 9% of PA images, so PA cases tend to get lower scores and are easier to miss.
+      </p>
+      <figure class="narrow">
+        <img src="assets/roc_by_view.png" alt="ROC curves on the test set for all X-rays (AUC 0.880), AP view (0.828) and PA view (0.864)" loading="lazy" />
+        <figcaption>Test set, by X-ray view.</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/examples.png" alt="Six test X-rays with radiologist boxes in aqua and model boxes in orange: two found, one partly right, one missed, one false alarm, one correctly clear" loading="lazy" />
+        <figcaption>
+          The same six X-rays as the samples above. The "false alarm" is labelled healthy, yet shows haze in both
+          lungs, a reminder that the labels themselves are uncertain.
+        </figcaption>
+      </figure>
+    </section>
+
+    <section id="method" class="prose">
+      <h2>How it was built</h2>
+
+      <h3>Data</h3>
+      <p>
+        The <a href="https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge">RSNA Pneumonia
+        Detection Challenge</a> dataset: 26,684 frontal chest X-rays (from the NIH ChestX-ray14 collection) with
+        pneumonia regions boxed by radiologists. 22.5% of the images contain pneumonia. I split it once by patient,
+        70 / 15 / 15 into train, validation and test, stratified on the label and the X-ray view, and froze the
+        split so every experiment was measured on the same images. The original DICOM files were converted to
+        lossless PNGs at full 1024 × 1024 resolution.
+      </p>
+
+      <h3>Model and training</h3>
+      <p>
+        <a href="https://docs.ultralytics.com/">Ultralytics YOLO26</a> nano, fine-tuned from COCO weights as a
+        one-class detector at 640 px for 30 epochs, with the library's on-the-fly augmentation (mosaic, flips,
+        shifts, brightness). Training ran on a single Tesla P100 on USM's HPC cluster (Magnolia), 3 to 7 hours per run.
+      </p>
+
+      <h3>Experiments</h3>
+      <p>
+        I changed one thing at a time and compared runs on the validation set: a 4× larger model, full 1024 px
+        resolution, and oversampling the pneumonia images so the model sees them twice as often.
+      </p>
+      <figure>
+        <img src="assets/experiments.png" alt="Box mAP50, image ROC-AUC and best F1 for the four experiments on the validation set" loading="lazy" />
+        <figcaption>Validation set. The final model is highlighted.</figcaption>
+      </figure>
+      <p>
+        Neither the bigger model nor the higher resolution helped. The pneumonia boxes are large (the median one
+        is about 220 × 300 px on a 1024 px image), so there's no small detail for extra pixels or parameters to
+        find. Oversampling improved the boxes (mAP50 0.38 → 0.41) and the competition metric (0.20 → 0.23), so it
+        became the final model. Whole-image accuracy, though, stayed at the same ceiling (AUC ≈ 0.90) in every
+        run. When very different models all hit the same wall, the limit is usually the data: radiologists often
+        disagree on pneumonia, and that uncertainty is baked into the labels.
+      </p>
+      <figure>
+        <img src="assets/training_curves.png" alt="Validation mAP50 per epoch for the baseline and the final model; the final model peaks at epoch 20" loading="lazy" />
+        <figcaption>The final model peaks at epoch 20 and then starts to overfit; the saved weights are from epoch 20.</figcaption>
+      </figure>
+
+      <h3>Honest evaluation</h3>
+      <p>
+        Every choice, from the training epoch and the winning experiment to each threshold, was made on the
+        validation set. The test set was used once, at the end. Its numbers came out a little lower than
+        validation's (AUC 0.90 → 0.88, RSNA metric 0.23 → 0.19). That gap is the expected cost of making choices
+        on one set, and it's why the test numbers are the ones reported here.
+      </p>
+
+      <h3>In the browser</h3>
+      <p>
+        The model is exported to <a href="https://onnxruntime.ai/">ONNX</a> and runs with ONNX Runtime Web, on
+        your GPU through WebGPU where available, otherwise on the CPU through WebAssembly. Image preparation is
+        re-implemented in JavaScript to match the Python pipeline bit for bit, and the page checks itself against
+        scores computed in Python (the developer check under the demo).
+      </p>
+    </section>
+
+    <section id="limits" class="prose">
+      <h2>Limitations</h2>
+      <ul>
+        <li><strong>Not a medical device.</strong> This is a portfolio project. It must not be used to diagnose
+          anyone.</li>
+        <li>It was trained on one public dataset from one source. On X-rays from other hospitals, scanners or
+          populations, accuracy is unknown and likely lower.</li>
+        <li>The scores rank images well but are not probabilities: a score of 0.3 does not mean a 30% chance of
+          pneumonia.</li>
+        <li>It only knows pneumonia vs. not. Other findings are invisible to it, and it will still produce a score
+          for an image that isn't a chest X-ray at all.</li>
+        <li>The labels it learned from are uncertain, and the boxes are approximate regions, not outlines.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Kiran Malla · Research demo, not a medical device. Data: RSNA Pneumonia Detection Challenge (2018),
+    images from the NIH Clinical Center ChestX-ray14 dataset.
+  </footer>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
