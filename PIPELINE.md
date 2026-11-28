@@ -158,8 +158,19 @@ The image-level score is the **highest box confidence in the image** (0 if it fo
 
 Results are saved to `runs/detect/<name>/eval_<split>.json` (+ `eval_<split>_scores.csv`) and added to the run's W&B summary.
 
-> Note: mAP50 is **not** the RSNA competition metric (mean precision over IoU 0.4–0.75 per image, where any
-> prediction on a healthy image scores 0). That metric is planned for later.
+**RSNA competition metric** (`src/rsna_metric.py`, called by `evaluate.py`). mAP50 is not what Kaggle scored.
+The competition metric, per image, averages `TP / (TP + FP + FN)` over IoU thresholds 0.40, 0.45, …, 0.75
+(predictions matched greedily in confidence order, hit if IoU > threshold), then averages over images:
+
+- a healthy image with **any** predicted box scores **0** (false alarms are punished hard),
+- a pneumonia image with no box scores 0,
+- a healthy image with no boxes is **skipped** (not counted).
+
+Because every stray box on a healthy image costs a full 0, the **box confidence cutoff** matters a lot. It is swept
+(0.02–0.95), chosen on val, and reused unchanged on test, like the image thresholds. All predicted boxes
+(conf ≥ 0.01) are saved to `eval_<split>_boxes.csv`, so the metric can be recomputed without the model:
+`python src/rsna_metric.py runs/detect/<name>`. Verified on hand-built cases and on val with the ground truth
+as predictions (scores exactly 1.0, 902 images counted).
 
 ---
 
@@ -242,7 +253,10 @@ tail -f slurm/logs/<job>.out                            # live log
 | Threshold analysis in `evaluate.py` | ✅ Done 2026-11-26 | Operating points (90%/80% sensitivity, best F1; overall + per view) chosen on val, applied unchanged on test; per-image scores CSV. Baseline re-evaluated on the cluster: best-F1 threshold 0.053 gives sens 0.81 / spec 0.82 (vs 0.37 / 0.98 at 0.25). See [Results](#results). |
 | yolo26s experiment (`s640`) | ✅ Done 2026-11-27 | `configs/s640.yaml`: baseline with only the model changed (yolo26s). 2.2 batches/s, 5.6 GB GPU memory, ~4.7 h. Speed: only ~1.45× slower than nano (3.2 batches/s), so nano was likely limited by data loading rather than the GPU. **Val: mAP50 0.391 vs 0.383, image AUC 0.902 vs 0.901, best F1 0.670 vs 0.670: no real gain.** Run + eval copied to the laptop. |
 | Full-resolution experiment (`n1024`) | ✅ Done 2026-11-27 | `configs/n1024.yaml`: baseline with only `imgsz` 640 → 1024. 7.0 h on a P100 (~14 min/epoch; my 5–6 h estimate was low). **Val: mAP50 0.338 (worse than 0.383); image AUC 0.900 and best F1 0.672 (same).** Resolution is not the lever. |
-| Class-balance experiment (`n640_os2`) | ⏳ Config ready 2026-11-27 | `configs/n640_os2.yaml`: baseline + `oversample_positives: 2` (train.py lists each pneumonia training image twice: 22.5% → 36.8% positives, 22,886 entries/epoch). Val/test unchanged. Verified on the laptop that Ultralytics loads the list correctly. Expected ~4 h (epochs are 23% longer). |
+| Class-balance experiment (`n640_os2`) | ✅ Done 2026-11-28 | `configs/n640_os2.yaml`: baseline + `oversample_positives: 2` (each pneumonia training image listed twice: 22.5% → 36.8% positives, 22,886 entries/epoch). Val/test unchanged. 5.65 h (11 min/epoch, slower than the expected ~8; probably a busy node). **Val: box mAP50 0.409 (best so far, +0.026), box recall 0.458; image AUC 0.900 and best F1 0.667 (unchanged).** Overfits after epoch ~20; best.pt is epoch 20. |
+| RSNA competition metric | ✅ Done 2026-11-28 | `src/rsna_metric.py` + `evaluate.py` (box conf cutoff chosen on val, reused on test; boxes saved to `eval_<split>_boxes.csv`). Tested. Val: **n640_os2 0.234** vs baseline 0.200. |
+| Final model choice | ✅ 2026-11-28 | **`n640_os2`**: best RSNA score and box mAP50, image AUC tied. See [Results](#results). |
+| Final test evaluation | ✅ 2026-11-28 (once) | `n640_os2` on test with val thresholds: **image AUC 0.880, sens/spec 0.884/0.715 at the 90%-sens threshold, RSNA 0.194, mAP50 0.350.** Test set now spent. |
 | Scratch directory / A100 access | ⏳ Waiting | Email sent to the cluster admin 2026-11-14; no reply as of 2026-11-25. Proceeding with the home folder + P100s. |
 
 > On the cluster, `data` inside the repo is a **symlink** to `~/pneumonia-data`: the same files, not a copy.
@@ -342,6 +356,73 @@ Training-curve comparison:
 - Box losses vs. confidence: n1024's val box loss is lower (1.83 vs 1.90), but its classification loss is higher (2.18 vs 2.07) and box precision much lower. Boxes it finds are placed fine, but its confidence is worse calibrated.
 - **The big picture across all three runs: image AUC is stuck at ~0.90 and best F1 at ~0.67**, whatever we change about model size or resolution. That points to a ceiling set by the data and labels (RSNA readers often disagreed), not by the model. Gains, if any, must come from a different lever (data balance, training recipe) or are simply not available.
 
+### `n640_os2`: yolo26n, 640 px, pneumonia oversampled ×2 (2026-11-28)
+
+| Metric (val, best.pt) | baseline_n640 | n640_os2 | Δ |
+|---|---|---|---|
+| Box mAP50 / mAP50-95 | 0.383 / 0.150 | **0.409 / 0.157** | **+0.026** / +0.007 |
+| Box precision / recall | 0.438 / 0.416 | 0.448 / **0.458** | ≈ / +0.04 |
+| Box confusion @ 0.25 (TP / FP / FN) | 384 / 230 / 1040 | **563** / 445 / **861** | +179 boxes found, +215 false boxes |
+| Image ROC-AUC / PR-AUC | 0.901 / 0.728 | 0.900 / 0.726 | ≈ |
+| AP AUC · PA AUC | 0.849 · 0.903 | 0.842 · 0.904 | ≈ |
+| Image sens / spec @ 0.25 | 0.368 / 0.977 | 0.525 / 0.940 | shifted (higher scores) |
+| Best F1 (threshold → sens / spec) | 0.670 (0.053 → 0.81 / 0.82) | 0.667 (0.175 → 0.68 / 0.89) | ≈ |
+| 90% sens → specificity (FP) | 0.730 (836) | 0.728 (845) | ≈ |
+| Training time | 3.3 h | 5.65 h | |
+
+**Takeaways**
+
+- **First real box-level gain:** mAP50 0.383 → 0.409 (3× the s640 difference) and box recall 0.416 → 0.458. At conf 0.25 it finds 179 more pneumonia boxes, at the cost of 215 more false boxes.
+- **Image-level ceiling unchanged:** AUC 0.900, best F1 0.667. As predicted, oversampling mostly **shifts the scores up** (useful thresholds move from ~0.05 to ~0.1–0.17; sensitivity at 0.25 rises 0.37 → 0.53) without ranking images any better. Threshold tuning already gave that for free.
+- **Overfitting after epoch ~20:** once mosaic switches off (last 10 epochs), train losses fall fast (cls 2.02 → 1.56) while val box loss rises (1.92 → 2.03) and mAP50 falls (0.408 → 0.372). Seeing each positive twice makes it easier to memorise them. best.pt is from epoch 20, so the evaluated model is unaffected; a future os2 run could stop earlier or keep mosaic on longer.
+- **Caveat:** best.pt is picked on val by Ultralytics (for every run), so the best-epoch numbers are slightly optimistic; the +0.026 is still well above the ~0.008 run-to-run gap seen between n640 and s640.
+- **Which model is better depends on the metric:** os2 for boxes (mAP), tie for "does this X-ray have pneumonia". The RSNA competition metric (box-level, punishes boxes on healthy images) is the natural tie-breaker, and it's the next deliverable anyway.
+
+### RSNA competition metric: the two finalists (val, 2026-11-28)
+
+| | baseline_n640 | **n640_os2** |
+|---|---|---|
+| **RSNA score** (box conf cutoff chosen on val) | 0.200 @ conf 0.13 | **0.234** @ conf 0.17 |
+| AP view · PA view | 0.224 · 0.114 | **0.249 · 0.178** |
+| Pneumonia images only | 0.247 | **0.322** |
+| Images counted (pneumonia + healthy images that got a box) | 1,113 | 1,242 |
+| Score across cutoffs 0.10 / 0.15 / 0.20 / 0.25 / 0.30 | 0.190 / 0.195 / 0.177 / 0.156 / 0.127 | 0.199 / 0.221 / 0.223 / 0.217 / 0.192 |
+
+**Takeaways**
+
+- **`n640_os2` wins clearly:** 0.234 vs 0.200 (+17%). It puts boxes on more healthy images (1,242 vs 1,113 images counted, each such image scores 0), but its boxes on pneumonia images are much better (0.322 vs 0.247), which more than pays for it. The biggest gain is on PA images (0.114 → 0.178).
+- Its score is also **flatter around the best cutoff** (≥ 0.217 for any cutoff 0.15–0.25), so the chosen cutoff is less fragile.
+- The best RSNA box cutoff (0.17) is close to os2's best-F1 image threshold (0.175): both point at the same operating zone.
+- For context: winning Kaggle teams scored roughly 0.25 on the competition's final (private) test set. Different images and labelling, so this is only a ballpark, but 0.23 on val is in the same range for a single 2.5M-parameter nano model.
+- **Decision: `n640_os2` is the final model.** Its val-chosen thresholds (image operating points + RSNA box cutoff 0.17) are stored in its `eval_val.json` and will be applied unchanged to test.
+
+### Final test evaluation: `n640_os2` (2026-11-28, run once)
+
+Test split: 4,003 images (902 pneumonia, 1,451 boxes), never used for any decision. All thresholds come from val,
+unchanged. Files: `runs/detect/n640_os2/eval_test.json`, `eval_test_scores.csv`, `eval_test_boxes.csv`, `eval_test/` (plots).
+
+| Metric | Val | **Test (headline)** |
+|---|---|---|
+| **Image ROC-AUC** / PR-AUC | 0.900 / 0.726 | **0.880** / 0.667 |
+| AP AUC · PA AUC | 0.842 · 0.904 | 0.828 · 0.864 |
+| 90%-sens threshold (0.054): sens / spec | 0.900 / 0.728 | **0.884 / 0.715** |
+| 80%-sens threshold (0.108): sens / spec | 0.800 / 0.818 | **0.777 / 0.813** |
+| Best-F1 threshold (0.175): sens / spec · F1 | 0.683 / 0.894 · 0.667 | 0.642 / 0.885 · 0.630 |
+| **RSNA competition metric** (box conf 0.17) | 0.234 | **0.194** |
+| RSNA AP · PA · pneumonia-only | 0.249 · 0.178 · 0.322 | 0.215 · 0.123 · 0.274 |
+| Box mAP50 / mAP50-95 | 0.409 / 0.157 | **0.350** / 0.140 |
+| Box confusion @ 0.25 (TP / FP / FN) | 564 / 446 / 860 | 508 / 491 / 943 |
+
+Consistency checks passed (TP + FN = 1,451 test boxes, no warnings).
+
+**Takeaways**
+
+- **Test is lower than val on every metric**, as expected and by a meaningful amount (AUC −0.02 is ~3× its standard error). Everything was selected on val: the best epoch (best.pt), the winning run out of four, and every threshold. Each choice fits val's quirks a little, and test exposes that optimism. This is exactly why test was held out, and why the **test numbers are the ones to report**.
+- **The thresholds transfer well.** The "90% sensitivity" cutoff from val still catches 88.4% of pneumonia on test (80% → 77.7%), and specificity barely moves (0.715 vs 0.728). The operating points are reliable.
+- **Box-level metrics drop most** (mAP50 −0.06, RSNA −0.04). The box-level best epoch was picked on a noisy val curve, so it carries the most selection optimism.
+- **PA is the weak spot on test:** AUC 0.864 (vs 0.904 on val), and sensitivity at the 90% threshold is only 0.83. PA pneumonia is rarer (~9% of PA images) and gets lower scores.
+- Headline for the write-up: **image-level ROC-AUC 0.88; at a screening threshold it catches 88% of pneumonia cases with 72% specificity; RSNA competition score 0.19 (winning teams ~0.25 on their own test set); a 2.5M-parameter model small enough to run in a browser.**
+
 ## What's next
 
 In order, one step at a time:
@@ -352,8 +433,16 @@ In order, one step at a time:
 4. ~~**Threshold analysis.**~~ Done; see [Results](#results).
    ~~**yolo26s 640 px**~~ Done: no real gain over nano (mAP50 0.391 vs 0.383; AUC and best F1 identical). Model size is not the lever at 640 px.
    ~~**`n1024`**~~ Done: worse box mAP (0.338), same image AUC. Resolution isn't the lever, so `s1024` is dropped.
-   **Now: `n640_os2`** (decided 2026-11-27): class balance, pneumonia images oversampled ×2. If it doesn't break the ~0.90 AUC / 0.67 F1 ceiling, `baseline_n640` becomes the final model.
-   **Then:** the deliverables: RSNA competition metric, ONNX export, results charts, website. (A 512 px run stays optional.)
+   ~~**`n640_os2`**~~ Done: best box mAP50 (0.409), image-level unchanged. Finalists: `baseline_n640` and `n640_os2`.
+   **Now: the deliverables.** Plan (2026-11-28):
+   1. ~~RSNA competition metric~~ Done: os2 0.234 vs baseline 0.200.
+   2. ~~Pick the final model~~ **`n640_os2`**; thresholds locked in its `eval_val.json`.
+   3. ~~Final test evaluation~~ Done 2026-11-28 (see [Results](#results)). **The test set is now spent: no more tuning or model changes.** Rerun skipped by decision.
+   4. **Next:** ONNX export (`src/export.py`) + check it matches PyTorch.
+   5. Results charts notebook → `assets/`.
+   6. Inference website in `web/` (ONNX Runtime Web, in-browser, threshold slider).
+   7. README write-up.
+   (A 512 px run, TTA and a classifier gate stay optional.)
 5. **Experiments, one change at a time, compared on val:**
    - Class imbalance: natural mix vs. oversampled pneumonia vs. fewer healthy images
    - Image size: 512 / 640 / 768 / 1024

@@ -37,13 +37,14 @@ python src/train.py --config configs/baseline.yaml --set workers=8 batch=32   # 
 python src/train.py --resume runs/detect/<name>         # continue an interrupted run (same W&B run)
 python src/evaluate.py runs/detect/<name>               # val: box mAP + image-level AUC/sens/spec + threshold operating points + consistency checks
 python src/evaluate.py runs/detect/<name> --split test --confirm-test   # final, one-time test evaluation (needs eval_val.json: applies val's thresholds)
+python src/rsna_metric.py runs/detect/<name>            # re-score the RSNA metric from saved eval_val_boxes.csv (no model needed)
 ```
 
 - The config's `name` is the run directory and the W&B run name. `train.py` refuses to reuse an existing name. A new experiment means a new config file.
 - Everything under `train:` in a config goes verbatim to Ultralytics `model.train()`. `train.py` starts the W&B run itself (logging the config, split fingerprint and git commit), and Ultralytics' callback logs into that same run.
 - Optional top-level config key `oversample_positives: N` (handled by `train.py`, not passed to Ultralytics): each pneumonia training image is listed N times in `<run>/train_list.txt`, and the run trains on `<run>/data.yaml`. Val/test are untouched, and `evaluate.py` always uses the config's original `data`. Side effect: Ultralytics names its label cache after the labels folder, so an oversampled run overwrites `data/yolo/labels/train.cache`, and the next normal run rebuilds it (~1.5 min, harmless).
 - Each run directory gets `config.yaml`, `provenance.json` (split fingerprint) and `wandb_id.txt`. `evaluate.py` refuses to evaluate a run trained on a different split.
-- `evaluate.py` writes `eval_<split>.json` and `eval_<split>_scores.csv` (per-image max-box score). Operating thresholds (90%/80% sensitivity, best F1; overall and per view) are **chosen on val only**. The test evaluation reuses them from `eval_val.json` and never re-picks them.
+- `evaluate.py` writes `eval_<split>.json`, `eval_<split>_scores.csv` (per-image max-box score) and `eval_<split>_boxes.csv` (all boxes with conf ≥ 0.01, original-pixel x/y/w/h). It also reports the RSNA competition metric (`src/rsna_metric.py`), whose box-confidence cutoff is chosen on val and reused on test. Operating thresholds (90%/80% sensitivity, best F1; overall and per view) are **chosen on val only**. The test evaluation reuses them from `eval_val.json` and never re-picks them.
 - The split is 70/15/15 (18678/4003/4003 images, 22.5% positive), stratified on Target + view, seed 42. Never regenerate it with `--force` unless you are intentionally invalidating every trained model.
 
 ### Cluster (Magnolia HPC, SLURM): see `MAGNOLIA_CLUSTER_GUIDE.md` (raw survey in `Magnolia_HPC.md`)
@@ -100,4 +101,4 @@ srun -p gpu --gres=gpu:p100:1 --cpus-per-task=4 --mem=16G --time=00:30:00 bash -
 
 - The Ultralytics confusion matrix is indexed `[predicted, true]` and has an extra background row/column.
 - RSNA boxes go straight into `matplotlib.patches.Rectangle((x, y), w, h)` over `imshow` with no transform.
-- mAP50 is not the RSNA competition metric (mean precision over IoU 0.4–0.75 per image, where any prediction on a negative image scores 0).
+- mAP50 is not the RSNA competition metric (mean of TP/(TP+FP+FN) over IoU 0.40–0.75 per image; any prediction on a negative image scores 0; negatives with no predictions are skipped). That metric lives in `src/rsna_metric.py`.

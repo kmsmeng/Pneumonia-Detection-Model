@@ -10,6 +10,9 @@ wandb_id.txt, added to that W&B run's summary.
 
 Threshold analysis: on val, it picks operating points (thresholds for 90% / 80% sensitivity and the
 best-F1 threshold), overall and per view. On test, it applies those val-chosen thresholds unchanged.
+
+RSNA competition metric (src/rsna_metric.py): the box confidence cutoff is chosen on val and reused on
+test. All predicted boxes (conf >= 0.01) are saved to <run>/eval_<split>_boxes.csv.
 """
 
 from __future__ import annotations
@@ -19,22 +22,38 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score, roc_curve
 from tqdm import tqdm
 
-from common import YOLO_DIR, load_config, load_split, resolve, splits_fingerprint
+from common import YOLO_DIR, load_boxes, load_config, load_split, resolve, splits_fingerprint
+from rsna_metric import rsna_report
 
 
-def image_scores(model, image_paths: list[Path], imgsz: int, batch: int) -> np.ndarray:
-    """Highest box confidence per image (0 if no box). A list of paths is inferred as one batch."""
+BOX_SAVE_CONF = 0.01  # boxes below this are never useful for the RSNA metric; keeps the CSV small
+
+
+def predict_split(model, patient_ids, image_paths: list[Path], imgsz: int, batch: int):
+    """One inference pass. Returns the highest box confidence per image (0 if no box) and every box with
+    conf >= BOX_SAVE_CONF as a DataFrame (patientId, conf, x, y, width, height in original-image pixels).
+    A list of paths is inferred as one batch."""
     scores = np.zeros(len(image_paths), dtype=np.float32)
-    for start in tqdm(range(0, len(image_paths), batch), desc="image-level predictions", unit="batch"):
+    rows = []
+    for start in tqdm(range(0, len(image_paths), batch), desc="predictions", unit="batch"):
         chunk = [str(p) for p in image_paths[start:start + batch]]
         results = model.predict(chunk, imgsz=imgsz, conf=0.001, verbose=False)
         for i, r in enumerate(results):
-            if len(r.boxes):
-                scores[start + i] = float(r.boxes.conf.max())
-    return scores
+            if not len(r.boxes):
+                continue
+            conf = r.boxes.conf.cpu().numpy()
+            xyxy = r.boxes.xyxy.cpu().numpy()
+            scores[start + i] = float(conf.max())
+            pid = patient_ids[start + i]
+            for c, (x1, y1, x2, y2) in zip(conf, xyxy):
+                if c >= BOX_SAVE_CONF:
+                    rows.append((pid, float(c), float(x1), float(y1), float(x2 - x1), float(y2 - y1)))
+    boxes = pd.DataFrame(rows, columns=["patientId", "conf", "x", "y", "width", "height"])
+    return scores, boxes
 
 
 def threshold_metrics(y: np.ndarray, s: np.ndarray, t: float) -> dict:
@@ -98,7 +117,7 @@ def main() -> None:
 
     # Thresholds are chosen on val only. On test, the val-chosen thresholds are applied unchanged
     # (choosing them on test would inflate the final result).
-    val_points = None
+    val_points, val_rsna_conf = None, None
     if args.split == "test":
         val_file = run_dir / "eval_val.json"
         val_res = json.loads(val_file.read_text()) if val_file.exists() else {}
@@ -107,6 +126,9 @@ def main() -> None:
                              "test uses the thresholds chosen on val.")
         val_points = {"all": val_res["image"]["operating_points"],
                       **{v: r["operating_points"] for v, r in val_res["image_by_view"].items()}}
+        if "rsna" not in val_res:
+            raise SystemExit("eval_val.json predates the RSNA metric. Re-run the val evaluation first.")
+        val_rsna_conf = val_res["rsna"]["conf"]
 
     model = YOLO(run_dir / "weights" / args.weights)
 
@@ -124,9 +146,14 @@ def main() -> None:
     df = load_split(args.split)
     paths = [YOLO_DIR / "images" / args.split / f"{pid}.png" for pid in df.patientId]
     y = df.Target.to_numpy()
-    s = image_scores(model, paths, imgsz, args.batch)
+    s, pred_boxes = predict_split(model, df.patientId.tolist(), paths, imgsz, args.batch)
     scores_file = run_dir / f"eval_{args.split}_scores.csv"
     df[["patientId", "view", "Target"]].assign(score=s).to_csv(scores_file, index=False)
+    boxes_file = run_dir / f"eval_{args.split}_boxes.csv"
+    pred_boxes.to_csv(boxes_file, index=False)
+
+    # RSNA competition metric (box confidence cutoff chosen on val, reused unchanged on test)
+    rsna = rsna_report(pred_boxes, load_boxes(), df, chosen_conf=val_rsna_conf)
 
     def summarize(mask, group: str) -> dict:
         yy, ss = y[mask], s[mask]
@@ -152,7 +179,7 @@ def main() -> None:
     result = {"run": run_dir.name, "split": args.split, "weights": args.weights, "imgsz": imgsz,
               "split_fingerprint": splits_fingerprint(),
               "thresholds_chosen_on": "val",
-              "box": box, "image": image, "image_by_view": by_view, "warnings": warnings}
+              "box": box, "image": image, "image_by_view": by_view, "rsna": rsna, "warnings": warnings}
     out = run_dir / f"eval_{args.split}.json"
     out.write_text(json.dumps(result, indent=2), encoding="utf-8")
 
@@ -170,9 +197,14 @@ def main() -> None:
         for name, p in r["operating_points"].items():
             print(f"  {group:<5} {name:<8} {p['threshold']:>7.4f} {p['sensitivity']:>6.3f} {p['specificity']:>6.3f} "
                   f"{p['precision']:>6.3f} {p['f1']:>6.3f} {p['fn']:>5} {p['fp']:>5}")
+    print(f"\nRSNA competition metric @ box conf {rsna['conf']:.2f} "
+          f"({'chosen on val' if val_rsna_conf is None else 'from val'}): {rsna['score']:.4f}  "
+          f"({rsna['images_counted']} images counted)")
+    print("  " + "  ".join(f"{v} {x['score']:.4f}" for v, x in rsna["by_view"].items())
+          + f"  | pneumonia images only {rsna['positives_only']['score']:.4f}")
     for w in warnings:
         print(f"WARNING: {w}")
-    print(f"Saved {out} and {scores_file.name}")
+    print(f"Saved {out}, {scores_file.name} and {boxes_file.name}")
 
     id_file = run_dir / "wandb_id.txt"
     if not args.no_wandb and id_file.exists():
@@ -184,6 +216,7 @@ def main() -> None:
         for group, r in {"all": image, **by_view}.items():
             for name, p in r["operating_points"].items():
                 flat |= {f"eval/{args.split}/image/{group}/{name}/{k}": v for k, v in p.items()}
+        flat |= {f"eval/{args.split}/rsna/score": rsna["score"], f"eval/{args.split}/rsna/conf": rsna["conf"]}
         run.summary.update(flat)
         run.finish()
 

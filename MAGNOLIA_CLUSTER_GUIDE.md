@@ -501,8 +501,8 @@ AMP on, 8 DataLoader workers, data read from home (NFS):
 |---|---|---|---|---|
 | yolo26n, 640 px | 3.2 batches/s | ~6.5 min | **3.3 h** | 2.6–2.8 GB |
 | yolo26s, 640 px | 2.2 batches/s | ~9.5 min | **4.7 h** | 5.6 GB |
-| yolo26n, 1024 px | — | ~14 min | **7.0 h** | ~7 GB (est.) |
-| yolo26n, 640 px, 22,886 imgs/epoch | — | ~8 min (est.) | ~4 h (est.) | ~2.7 GB |
+| yolo26n, 1024 px | — | ~13.6 min | **7.0 h** | ~7 GB (est.) |
+| yolo26n, 640 px, 22,886 imgs/epoch | — | ~11 min | **5.65 h** (expected ~4 h; probably sharing the node) | ~2.7 GB |
 
 - **~3× faster than the laptop** (RTX 3050 4 GB, Windows, 2 workers) for the same config, mostly thanks to more
   DataLoader workers and 12 GB VRAM.
