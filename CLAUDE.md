@@ -95,7 +95,8 @@ srun -p gpu --gres=gpu:p100:1 --cpus-per-task=4 --mem=16G --time=00:30:00 bash -
 - The website's write-up sections (`#results`, `#method`, `#limits` in `web/index.html`) hard-code the final test numbers from `runs/detect/n640_os2/eval_test.json` and show the charts copied into `web/assets/`. If a number or chart ever changes, update both.
 - Deployment: `.github/workflows/pages.yml` uploads `web/` as the GitHub Pages artifact on every push to `main` that touches `web/` (or via a manual run). The repo's Pages source must be "GitHub Actions"; without it, `configure-pages` fails with "Get Pages site failed … Not Found". Live at `https://kmsmeng.github.io/Pneumonia-Detection-Model/` (the og:image meta tag assumes this URL). The run status is readable without auth from `https://api.github.com/repos/kmsmeng/Pneumonia-Detection-Model/actions/runs`; the `/pages` endpoint returns 404 without auth even when Pages is on. After changing the model, charts or samples, re-run `src/build_web.py` and commit `web/`.
 - The sample X-rays are picked by `make_charts.pick_examples()`, so they're the same six images as `examples.png`. `samples.json` stores each one's Python score for the browser parity check. EDA is complete in the archived notebook and is not being redone.
-- `assets/` holds images for the README and site.
+- `assets/` holds images for the README and site: `assets/results/*.png` (charts, used by README.md and copied to `web/assets/`) and `assets/portfolio-card.png` (16:9 demo screenshot for the portfolio's project card).
+- `README.md` is the public write-up (results, experiments, method, reproduce). It hard-codes the final test and val numbers, like the website does.
 - Gitignored and kept local only: `data/raw/` (extracted Kaggle data), `data/yolo/` (generated YOLO dataset), `models/` (base weights such as `yolo26m.pt`), `runs/` (Ultralytics outputs), `wandb/`, `.venv/`, `.env`.
 
 ## Environment
