@@ -256,6 +256,7 @@ tail -f slurm/logs/<job>.out                            # live log
 | Class-balance experiment (`n640_os2`) | ✅ Done 2026-11-28 | `configs/n640_os2.yaml`: baseline + `oversample_positives: 2` (each pneumonia training image listed twice: 22.5% → 36.8% positives, 22,886 entries/epoch). Val/test unchanged. 5.65 h (11 min/epoch, slower than the expected ~8; probably a busy node). **Val: box mAP50 0.409 (best so far, +0.026), box recall 0.458; image AUC 0.900 and best F1 0.667 (unchanged).** Overfits after epoch ~20; best.pt is epoch 20. |
 | RSNA competition metric | ✅ Done 2026-11-28 | `src/rsna_metric.py` + `evaluate.py` (box conf cutoff chosen on val, reused on test; boxes saved to `eval_<split>_boxes.csv`). Tested. Val: **n640_os2 0.234** vs baseline 0.200. |
 | Final model choice | ✅ 2026-11-28 | **`n640_os2`**: best RSNA score and box mAP50, image AUC tied. See [Results](#results). |
+| ONNX export | ✅ 2026-11-28 | `best.onnx` 9.8 MB + `model_meta.json`; matches PyTorch on 200 val images (max score diff 0.0009, box IoU 1.000). |
 | Final test evaluation | ✅ 2026-11-28 (once) | `n640_os2` on test with val thresholds: **image AUC 0.880, sens/spec 0.884/0.715 at the 90%-sens threshold, RSNA 0.194, mAP50 0.350.** Test set now spent. |
 | Scratch directory / A100 access | ⏳ Waiting | Email sent to the cluster admin 2026-11-14; no reply as of 2026-11-25. Proceeding with the home folder + P100s. |
 
@@ -438,7 +439,8 @@ In order, one step at a time:
    1. ~~RSNA competition metric~~ Done: os2 0.234 vs baseline 0.200.
    2. ~~Pick the final model~~ **`n640_os2`**; thresholds locked in its `eval_val.json`.
    3. ~~Final test evaluation~~ Done 2026-11-28 (see [Results](#results)). **The test set is now spent: no more tuning or model changes.** Rerun skipped by decision.
-   4. **Next:** ONNX export (`src/export.py`) + check it matches PyTorch.
+   4. ~~ONNX export~~ Done 2026-11-28: `runs/detect/n640_os2/weights/best.onnx` (9.8 MB, fp32, opset 17, input 1×3×640×640, output 1×300×6, no NMS needed) + `model_meta.json` (preprocessing recipe, val thresholds, test metrics). **Verified on 200 val images: ONNX with the hand-written preprocessing matches PyTorch** (image score max diff 0.0009, top-box IoU 1.000 on all 67 images with a box ≥ 0.1). The exporter's "aten::index ... negative values" warning is harmless here; the check proves the outputs match.
+   5. **Next:** results charts, or the website.
    5. Results charts notebook → `assets/`.
    6. Inference website in `web/` (ONNX Runtime Web, in-browser, threshold slider).
    7. README write-up.

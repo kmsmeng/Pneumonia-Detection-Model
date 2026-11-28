@@ -38,6 +38,7 @@ python src/train.py --resume runs/detect/<name>         # continue an interrupte
 python src/evaluate.py runs/detect/<name>               # val: box mAP + image-level AUC/sens/spec + threshold operating points + consistency checks
 python src/evaluate.py runs/detect/<name> --split test --confirm-test   # final, one-time test evaluation (needs eval_val.json: applies val's thresholds)
 python src/rsna_metric.py runs/detect/<name>            # re-score the RSNA metric from saved eval_val_boxes.csv (no model needed)
+python src/export.py runs/detect/<name>                 # -> weights/best.onnx + model_meta.json; fails if ONNX disagrees with PyTorch
 ```
 
 - The config's `name` is the run directory and the W&B run name. `train.py` refuses to reuse an existing name. A new experiment means a new config file.
@@ -79,7 +80,9 @@ srun -p gpu --gres=gpu:p100:1 --cpus-per-task=4 --mem=16G --time=00:30:00 bash -
 - `notebooks/archive/main.ipynb` is the original all-in-one notebook (download → EDA → preprocessing → augmentation → training → eval). It is kept for reference. Its paths are rewritten relative to `notebooks/archive/` (`../../data/...`), and its cells depend on in-memory state from earlier cells.
 - `NOTES.md` holds the research notes and TODOs copied from the end of that notebook.
 - `src/` holds the pipeline scripts, with shared paths in `src/common.py`. `configs/` holds one YAML per experiment. `splits/` holds the committed patientId CSVs with view/age/sex metadata.
-- Still planned: `src/export.py` (ONNX), `web/` (the inference site, an empty placeholder for now), and a results-analysis notebook (charts for the site). EDA is complete in the archived notebook and is not being redone.
+- `src/export.py` exports to ONNX (fp32, opset 17, fixed 640 input, end-to-end output `(1, 300, 6)` = x1 y1 x2 y2 conf cls in letterboxed pixels, no NMS needed). It verifies against PyTorch with a hand-written letterbox (resize bilinear, pad 114 centred, RGB, /255, NCHW), the same recipe the website must use, and writes `model_meta.json` with that recipe and the val-chosen thresholds. Needs `onnxruntime` (pinned in requirements.txt).
+- The final model is `runs/detect/n640_os2`. The test set has been used (2026-11-28); don't use it for any further decisions.
+- Still planned: `web/` (the inference site, an empty placeholder for now) and a results-analysis notebook (charts for the site). EDA is complete in the archived notebook and is not being redone.
 - `assets/` holds images for the README and site.
 - Gitignored and kept local only: `data/raw/` (extracted Kaggle data), `data/yolo/` (generated YOLO dataset), `models/` (base weights such as `yolo26m.pt`), `runs/` (Ultralytics outputs), `wandb/`, `.venv/`, `.env`.
 
@@ -98,6 +101,9 @@ srun -p gpu --gres=gpu:p100:1 --cpus-per-task=4 --mem=16G --time=00:30:00 bash -
 - `prepare_data.py` skips files that already exist. After changing preprocessing, rebuild with `--clean`.
 
 ## Gotchas
+
+- Ultralytics ONNX export with `simplify=True` auto-runs `pip install onnxruntime-gpu` whenever CUDA is available. On Windows this fails partway (`WinError 5 Access is denied` on the loaded `onnxruntime_providers_shared.dll`) and leaves a **mixed install**: the GPU build's `onnxruntime.dll` plus an orphan 187 MB `onnxruntime_providers_cuda.dll`. `export.py` sets `YOLO_AUTOINSTALL=false` to prevent it. To repair: delete the orphan DLL, then `pip install --force-reinstall --no-deps onnxruntime==1.32.0`.
+- Exporting on the CPU hides the GPUs (Ultralytics sets `CUDA_VISIBLE_DEVICES`) for the rest of the process, so a later `predict()` without `device="cpu"` crashes with `AssertionError: Invalid device id`.
 
 - The Ultralytics confusion matrix is indexed `[predicted, true]` and has an extra background row/column.
 - RSNA boxes go straight into `matplotlib.patches.Rectangle((x, y), w, h)` over `imshow` with no transform.

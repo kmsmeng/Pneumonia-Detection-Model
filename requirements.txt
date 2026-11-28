@@ -31,6 +31,7 @@ mlxtend==0.24.0
 # Export for the web demo
 onnx==1.21.0
 onnxslim==0.1.92
+onnxruntime==1.32.0
 
 # Notebooks
 ipykernel==7.2.0
