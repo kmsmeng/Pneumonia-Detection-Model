@@ -4,7 +4,6 @@ A YOLO26 nano object detector, fine-tuned to find and box pneumonia on chest X-r
 Challenge), evaluated on a held-out test set and exported to ONNX so it runs entirely in the browser.
 
 **Live demo: [kmsmeng.github.io/Pneumonia-Detection-Model](https://kmsmeng.github.io/Pneumonia-Detection-Model/)**
-(the image never leaves your device)
 
 ![Test X-rays: radiologist boxes vs. model boxes](assets/results/examples.png)
 
@@ -131,7 +130,7 @@ notebooks/  the original all-in-one notebook (archived)
 
 ## Limitations
 
-This is a portfolio project, **not a medical device**. It was trained on a single public dataset; on X-rays
+This is a personal project, **not a medical device**. It was trained on a single public dataset; on X-rays
 from other hospitals or scanners its accuracy is unknown. Scores rank images but aren't probabilities, it only
 knows pneumonia vs. not, and its labels come from radiologists who often disagree.
 
