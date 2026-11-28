@@ -115,7 +115,7 @@ fresh split. One config per experiment lives in `configs/`.
 
 **On a SLURM cluster:** `slurm/setup_env.sh` builds the environment (it handles an old CentOS 7 / glibc 2.17
 system), `slurm/prepare_data.sbatch` downloads and prepares the data, and `slurm/train.sbatch <config>` trains
-on one GPU, resuming automatically if re-submitted. See [`docs/MAGNOLIA_CLUSTER_GUIDE.md`](docs/MAGNOLIA_CLUSTER_GUIDE.md).
+on one GPU, resuming automatically if re-submitted.
 
 ## Repository layout
 
@@ -126,11 +126,8 @@ splits/     the frozen train / val / test patient lists
 slurm/      cluster job scripts
 web/        the in-browser demo (deployed to GitHub Pages by .github/workflows/pages.yml)
 assets/     README and website images
-docs/       background: original project review, research notes, cluster guide
 notebooks/  the original all-in-one notebook (archived)
 ```
-
-[`PIPELINE.md`](PIPELINE.md) documents every step, decision and result in detail.
 
 ## Limitations
 
