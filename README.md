@@ -87,8 +87,9 @@ pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytor
 pip install -r requirements.txt        # all versions pinned
 ```
 
-**Data:** put your Kaggle credentials in a `.env` file (`KAGGLE_USERNAME=...`, `KAGGLE_KEY=...`), accept the
-competition rules on Kaggle, then:
+**Data:** accept the competition rules on Kaggle, make your Kaggle credentials available (either
+`~/.kaggle/kaggle.json` or the `KAGGLE_USERNAME` / `KAGGLE_KEY` environment variables; the cluster script reads
+them from a `.env` file instead), then:
 
 ```bash
 kaggle competitions download -c rsna-pneumonia-detection-challenge -p data/
@@ -114,7 +115,7 @@ fresh split. One config per experiment lives in `configs/`.
 
 **On a SLURM cluster:** `slurm/setup_env.sh` builds the environment (it handles an old CentOS 7 / glibc 2.17
 system), `slurm/prepare_data.sbatch` downloads and prepares the data, and `slurm/train.sbatch <config>` trains
-on one GPU, resuming automatically if re-submitted. See `CLAUDE.md` and `MAGNOLIA_CLUSTER_GUIDE.md`.
+on one GPU, resuming automatically if re-submitted. See [`docs/MAGNOLIA_CLUSTER_GUIDE.md`](docs/MAGNOLIA_CLUSTER_GUIDE.md).
 
 ## Repository layout
 
@@ -125,9 +126,11 @@ splits/     the frozen train / val / test patient lists
 slurm/      cluster job scripts
 web/        the in-browser demo (deployed to GitHub Pages by .github/workflows/pages.yml)
 assets/     README and website images
+docs/       background: original project review, research notes, cluster guide
+notebooks/  the original all-in-one notebook (archived)
 ```
 
-`PIPELINE.md` documents every step, decision and result in detail.
+[`PIPELINE.md`](PIPELINE.md) documents every step, decision and result in detail.
 
 ## Limitations
 

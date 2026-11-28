@@ -3,8 +3,14 @@
 *Written 2026-11-13. Based on `main.ipynb`, `runs/detect/*/args.yaml` and `results.csv`, and the git history.*
 
 > **Update 2026-11-14:** most of Phase 0 is now implemented: the frozen split, the PNG data pipeline, config-driven
-> training, the evaluation checks and the cluster scripts. See [`PIPELINE.md`](PIPELINE.md) for how it works now
+> training, the evaluation checks and the cluster scripts. See [`PIPELINE.md`](../PIPELINE.md) for how it works now
 > and what's still pending. The critique below describes the project *before* those changes.
+>
+> **Update 2026-11-28: project complete.** The issues raised below were addressed: frozen patient-level split,
+> trustworthy evaluation with consistency checks, image-level and RSNA metrics, thresholds chosen on val and
+> one-time test evaluation. Four experiments were run, the final model is `n640_os2`, and it's deployed as an
+> in-browser demo (https://kmsmeng.github.io/Pneumonia-Detection-Model/). Results and details: [`README.md`](../README.md) and
+> [`PIPELINE.md`](../PIPELINE.md).
 
 ---
 

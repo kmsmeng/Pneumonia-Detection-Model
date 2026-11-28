@@ -10,7 +10,8 @@ University of Southern Mississippi (USM). It is written for two readers:
   tried here yet.)*
 
 Learned while setting up and training a YOLO (PyTorch/Ultralytics) project, November 2026. The raw recovered wiki
-pages and the original survey outputs live in `Magnolia_HPC.md` (the pneumonia-detection repo); this file distills them.
+pages and the original survey outputs live in [`Magnolia_HPC.md`](Magnolia_HPC.md), next to this file in the pneumonia-detection
+repo's `docs/`; this file distills them.
 
 > **Copying this to a new project:** drop this file into the new repo (or point Claude at it) and add one line
 > to that project's `CLAUDE.md`: *"Cluster work: see MAGNOLIA_CLUSTER_GUIDE.md."* Replace `<username>` with the

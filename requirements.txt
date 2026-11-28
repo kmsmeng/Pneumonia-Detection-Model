@@ -21,17 +21,14 @@ tqdm==4.67.3
 # Dataset download
 kaggle==2.0.0
 six==1.17.0              # kaggle imports it but forgets to declare it
-python-dotenv==1.2.1
 
-# Plotting / analysis
+# Charts
 matplotlib==3.10.8
-seaborn==0.13.2
-mlxtend==0.24.0
 
 # Export for the web demo
 onnx==1.21.0
 onnxslim==0.1.92
 onnxruntime==1.32.0
 
-# Notebooks
-ipykernel==7.2.0
+# The archived notebook (notebooks/archive/main.ipynb) additionally used:
+#   seaborn==0.13.2 mlxtend==0.24.0 python-dotenv==1.2.1 ipykernel==7.2.0
