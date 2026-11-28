@@ -8,28 +8,49 @@ ort.env.wasm.numThreads = 1;
 
 const MIN_CONF = 0.01; // boxes below this are never shown
 
+const PROBE_TOLERANCE = 0.02;
+
 /**
  * Create the session: WebGPU if the browser has it, otherwise WebAssembly.
- * onProgress(stage, fraction) reports "download" (0..1, or null if the size is unknown) and "runtime".
+ * onProgress(stage, fraction) reports "download" (0..1, or null if the size is unknown), "runtime", "check".
+ * probe = { url, expected }: an image whose correct score is known (computed in Python). Each backend must
+ * reproduce it, or it's rejected and the next one is tried. Some mobile GPUs run the WebGPU backend without
+ * an error but return NaN or zeros, which would silently make every X-ray look healthy.
  */
-export async function loadModel(onProgress = () => {}, metaUrl = "model/model_meta.json") {
+export async function loadModel(onProgress = () => {}, probe = null, metaUrl = "model/model_meta.json") {
   const meta = await (await fetch(metaUrl)).json();
   const modelUrl = new URL(meta.model_file, new URL(metaUrl, location.href)).href;
   const bytes = await download(modelUrl, (f) => onProgress("download", f));
-  onProgress("runtime", null);
+  const probeBlob = probe ? await (await fetch(probe.url)).blob() : null;
   const attempts = "gpu" in navigator ? ["webgpu", "wasm"] : ["wasm"];
+  const rejected = [];
   let lastError;
   for (const backend of attempts) {
+    let session;
     try {
-      const session = await ort.InferenceSession.create(bytes, {
+      onProgress("runtime", null);
+      session = await ort.InferenceSession.create(bytes, {
         executionProviders: [backend],
         graphOptimizationLevel: "all",
       });
-      return { session, meta, backend };
     } catch (err) {
       lastError = err;
       console.warn(`ONNX Runtime: ${backend} unavailable, trying the next backend`, err);
+      continue;
     }
+    const model = { session, meta, backend, rejected };
+    if (probeBlob) {
+      onProgress("check", null);
+      const { score } = await predict(model, probeBlob).catch(() => ({ score: NaN }));
+      if (!(Math.abs(score - probe.expected) <= PROBE_TOLERANCE)) {   // also catches NaN
+        console.warn(`ONNX Runtime: ${backend} gave a wrong result (score ${score}, expected ${probe.expected}); trying the next backend`);
+        rejected.push(backend);
+        lastError = new Error(`${backend} produced incorrect results`);
+        await session.release?.();
+        continue;
+      }
+    }
+    return model;
   }
   throw lastError;
 }

@@ -23,13 +23,15 @@ async function init() {
   fetch("model/test_scores.json").then((r) => r.json()).then((d) => { testScores = d; updateControls(); });
   try {
     const t0 = performance.now();
+    // Startup self-check: sample 01's score is known from Python; a backend that can't reproduce it is skipped.
+    const probe = { url: `samples/${samples[0].file}`, expected: samples[0].python_score };
     model = await loadModel((stage, f) => {
-      status.textContent = stage === "download"
-        ? `model: downloading${f == null ? "" : ` ${Math.round(100 * f)}%`}`
-        : "model: starting runtime";
-    });
+      status.textContent = stage === "download" ? `model: downloading${f == null ? "" : ` ${Math.round(100 * f)}%`}`
+        : stage === "check" ? "model: self-check" : "model: starting runtime";
+    }, probe);
     setThreshold(model.meta.thresholds_from_val.image_sens80);
-    status.textContent = `model: ready · ${model.backend} · ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+    const fallback = model.rejected.length ? ` (${model.rejected.join(", ")} failed self-check)` : "";
+    status.textContent = `model: ready · ${model.backend}${fallback} · ${((performance.now() - t0) / 1000).toFixed(1)} s`;
     document.querySelectorAll(".sample").forEach((b) => (b.disabled = false));
     $("run-parity").disabled = false;
     const params = new URLSearchParams(location.search);   // ?sample=N, ?t=0.05, ?truth=1, ?parity=1
