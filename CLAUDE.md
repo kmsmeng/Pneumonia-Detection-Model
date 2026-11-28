@@ -41,6 +41,7 @@ python src/rsna_metric.py runs/detect/<name>            # re-score the RSNA metr
 python src/export.py runs/detect/<name>                 # -> weights/best.onnx + model_meta.json; fails if ONNX disagrees with PyTorch
 python src/make_charts.py                               # results charts -> assets/results/*.png (from saved eval files; final run hard-coded as n640_os2)
 python src/build_web.py                                 # copy model + metadata + 6 sample X-rays + charts into web/ (run after export.py / make_charts.py)
+python src/make_card.py                                 # portfolio card diagram -> assets/portfolio-card.png (input -> YOLO26 with real feature maps -> detections)
 python -m http.server 8000 -d web                       # serve the website locally -> http://localhost:8000 (file:// won't work)
 ```
 
@@ -95,7 +96,7 @@ srun -p gpu --gres=gpu:p100:1 --cpus-per-task=4 --mem=16G --time=00:30:00 bash -
 - The website's write-up sections (`#results`, `#method`, `#limits` in `web/index.html`) hard-code the final test numbers from `runs/detect/n640_os2/eval_test.json` and show the charts copied into `web/assets/`. If a number or chart ever changes, update both.
 - Deployment: `.github/workflows/pages.yml` uploads `web/` as the GitHub Pages artifact on every push to `main` that touches `web/` (or via a manual run). The repo's Pages source must be "GitHub Actions"; without it, `configure-pages` fails with "Get Pages site failed … Not Found". Live at `https://kmsmeng.github.io/Pneumonia-Detection-Model/` (the og:image meta tag assumes this URL). The run status is readable without auth from `https://api.github.com/repos/kmsmeng/Pneumonia-Detection-Model/actions/runs`; the `/pages` endpoint returns 404 without auth even when Pages is on. After changing the model, charts or samples, re-run `src/build_web.py` and commit `web/`.
 - The sample X-rays are picked by `make_charts.pick_examples()`, so they're the same six images as `examples.png`. `samples.json` stores each one's Python score for the browser parity check. EDA is complete in the archived notebook and is not being redone.
-- `assets/` holds images for the README and site: `assets/results/*.png` (charts, used by README.md and copied to `web/assets/`) and `assets/portfolio-card.png` (16:9 demo screenshot for the portfolio's project card).
+- `assets/` holds images for the README and site: `assets/results/*.png` (charts, used by README.md and copied to `web/assets/`) and `assets/portfolio-card.png` (the portfolio's project-card image, made by `src/make_card.py`: a pipeline diagram in the style of the user's food-classification card, with the final model's real backbone feature maps for sample 02, captured with forward hooks).
 - `README.md` is the public write-up (results, experiments, method, reproduce). It hard-codes the final test and val numbers, like the website does.
 - Gitignored and kept local only: `data/raw/` (extracted Kaggle data), `data/yolo/` (generated YOLO dataset), `models/` (base weights such as `yolo26m.pt`), `runs/` (Ultralytics outputs), `wandb/`, `.venv/`, `.env`.
 
