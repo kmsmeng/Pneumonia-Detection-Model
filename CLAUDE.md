@@ -39,6 +39,7 @@ python src/evaluate.py runs/detect/<name>               # val: box mAP + image-l
 python src/evaluate.py runs/detect/<name> --split test --confirm-test   # final, one-time test evaluation (needs eval_val.json: applies val's thresholds)
 python src/rsna_metric.py runs/detect/<name>            # re-score the RSNA metric from saved eval_val_boxes.csv (no model needed)
 python src/export.py runs/detect/<name>                 # -> weights/best.onnx + model_meta.json; fails if ONNX disagrees with PyTorch
+python src/make_charts.py                               # results charts -> assets/results/*.png (from saved eval files; final run hard-coded as n640_os2)
 ```
 
 - The config's `name` is the run directory and the W&B run name. `train.py` refuses to reuse an existing name. A new experiment means a new config file.
@@ -82,7 +83,8 @@ srun -p gpu --gres=gpu:p100:1 --cpus-per-task=4 --mem=16G --time=00:30:00 bash -
 - `src/` holds the pipeline scripts, with shared paths in `src/common.py`. `configs/` holds one YAML per experiment. `splits/` holds the committed patientId CSVs with view/age/sex metadata.
 - `src/export.py` exports to ONNX (fp32, opset 17, fixed 640 input, end-to-end output `(1, 300, 6)` = x1 y1 x2 y2 conf cls in letterboxed pixels, no NMS needed). It verifies against PyTorch with a hand-written letterbox (resize bilinear, pad 114 centred, RGB, /255, NCHW), the same recipe the website must use, and writes `model_meta.json` with that recipe and the val-chosen thresholds. Needs `onnxruntime` (pinned in requirements.txt).
 - The final model is `runs/detect/n640_os2`. The test set has been used (2026-11-28); don't use it for any further decisions.
-- Still planned: `web/` (the inference site, an empty placeholder for now) and a results-analysis notebook (charts for the site). EDA is complete in the archived notebook and is not being redone.
+- `src/make_charts.py` builds the results charts in `assets/results/` from the saved `eval_*.json` / `eval_*_scores.csv` / `eval_*_boxes.csv` and `results.csv` files. It uses a validated colourblind-safe palette (blue `#257de0`, orange `#f47230`, aqua `#00b894`) with direct labels.
+- Still planned: `web/` (the inference site, an empty placeholder for now). EDA is complete in the archived notebook and is not being redone.
 - `assets/` holds images for the README and site.
 - Gitignored and kept local only: `data/raw/` (extracted Kaggle data), `data/yolo/` (generated YOLO dataset), `models/` (base weights such as `yolo26m.pt`), `runs/` (Ultralytics outputs), `wandb/`, `.venv/`, `.env`.
 
